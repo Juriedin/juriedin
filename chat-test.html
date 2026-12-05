@@ -142,10 +142,15 @@
     add(text, "user");
     send.disabled = true;
     var wait = add("…", "bot");
+    // 30s timeout: if the request hangs (blocked/dropped connection), fail
+    // visibly instead of leaving the visitor staring at "…" forever.
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 30000) : null;
     fetch(ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text, history: history.slice(-8) })
+      body: JSON.stringify({ message: text, history: history.slice(-8) }),
+      signal: ctrl ? ctrl.signal : undefined
     }).then(function (r) {
       return r.json().then(function (j) { return { ok: r.ok, j: j }; });
     }).then(function (res) {
@@ -158,8 +163,11 @@
       }
     }).catch(function () {
       wait.className = "ji-msg err";
-      wait.textContent = "Couldn't reach the assistant — please email Juriedin@proton.me.";
+      wait.textContent = (ctrl && ctrl.signal.aborted)
+        ? "The assistant took too long to answer — please try again, or email Juriedin@proton.me."
+        : "Couldn't reach the assistant — please email Juriedin@proton.me.";
     }).finally(function () {
+      if (timer) clearTimeout(timer);
       send.disabled = false;
       input.focus();
     });
